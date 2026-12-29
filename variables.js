@@ -1,2 +1,2 @@
 /* Настройки на автора: име и адрес на личната страница (site). Ако name е празно, редът “Автор” не се показва. */
-window.TG_AUTHOR = { name: "Николай М. Николов", site: "" };
+window.TG_AUTHOR = { name: "Николай М. Николов", name_en: "Nikolay M. Nikolov", site: "" };

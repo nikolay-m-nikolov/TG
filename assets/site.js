@@ -1,52 +1,91 @@
-/* TG (по модела на MSQF26): менюта, съдържание, режими, формули, бележки, търсене. Работи и при локално отваряне. */
+/* TG: менюта, съдържание, режими, формули, бележки, търсене. Работи и при локално отваряне. */
 (()=>{'use strict';
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],R=document.documentElement,B=document.body;
-const LS={g(k){try{return localStorage.getItem('tg.'+k)}catch(_){return null}},s(k,v){try{localStorage.setItem('tg.'+k,v)}catch(_){}}};
+const mem=S=>({g(k){try{return window[S].getItem('tg.'+k)}catch(_){return null}},s(k,v){try{window[S].setItem('tg.'+k,v);return true}catch(_){return false}},d(k){try{window[S].removeItem('tg.'+k)}catch(_){}}}),LS=mem('localStorage'),SS=mem('sessionStorage');
+/* страницата: семинар (s07), част от текста по теми (t4), index, search, terms – еднакво на двата езика; ROOT – папката на сайта */
+const BAR=$('.bar'),PAGE=B.dataset.lec||(B.dataset.them?'t'+B.dataset.them:B.dataset.page||''),ROOT=new URL('..',document.currentScript.src).href;
 /* ---- надписи ---- */
-const EN=R.lang==='en',T=EN?{outline:'outline',full:'full text',start:'beginning',close:'Close',left:'left',right:'right',scroll:'Scroll the formula',hint:'The search is in the text of all lectures. One can also search by a part of a word.',found:'Places found: ',first:' (the first 150 are shown)',none:'No places found.',author:'Author: '}:{outline:'по точки',full:'пълен текст',start:'начало',close:'Затвори',left:'наляво',right:'надясно',scroll:'Превъртане на формулата',hint:'Търсенето е в текста на всички семинари. Може да се търси и по част от дума.',found:'Намерени места: ',first:' (показани са първите 150)',none:'Няма намерени места.',author:'Автор: '};
+const EN=R.lang==='en',T=EN?{start:'beginning',open:'Expand',shut:'Collapse',same:' (the same places as in the other language)',close:'Close',left:'left',right:'right',scroll:'Scroll the formula',hint:'The search covers the text of all seminars. One can also search for a part of a word.',hintT:'The search covers the thematic text. One can also search for a part of a word.',two:'Enter at least two characters.',found:'Places found: ',first:' (the first 150 are shown)',none:'No places found.',nt:'No concepts found.',author:'Author: ',ph:'Word or phrase',hs:'Hide the search',clr:'Clear',wait:'Loading…',err:'The search text could not be loaded. Check the connection and try again.'}:{start:'начало',open:'Развий',shut:'Свий',same:' (същите места като на другия език)',close:'Затвори',left:'наляво',right:'надясно',scroll:'Превъртане на формулата',hint:'Търсенето е в текста на всички семинари. Може да се търси и по част от дума.',hintT:'Търсенето е в текста по теми. Може да се търси и по част от дума.',two:'Въведете поне два знака.',found:'Намерени места: ',first:' (показани са първите 150)',none:'Няма намерени места.',nt:'Няма намерени понятия.',author:'Автор: ',ph:'Дума или израз',hs:'Скрий търсенето',clr:'Изчисти',wait:'Зарежда се…',err:'Текстът за търсене не се зареди. Проверете връзката и опитайте отново.'};
 /* ---- изглед ---- */
-const st={theme:LS.g('theme')||'auto',fs:+(LS.g('fs')||17),mode:LS.g('mode')||'full',ed:LS.g('ed')==='1'};
+const st={theme:LS.g('theme')||'auto',fs:+(LS.g('fs')||17),mode:LS.g('mode')||'full',ed:!EN&&LS.g('ed')==='1'};   /* на английски няма редакторски бележки и ключ за тях */
 const mq=matchMedia('(prefers-color-scheme:dark)');
 function apply(){R.dataset.theme=st.theme==='auto'?(mq.matches?'dark':'light'):st.theme;R.style.setProperty('--fs',st.fs+'px');B.classList.toggle('show-ed',st.ed);B.classList.toggle('outline',st.mode==='outline'&&!!$('.s1'));
- $$('[data-set]').forEach(b=>{const[k,v]=b.dataset.set.split(':');b.setAttribute('aria-pressed',String(String(st[k]===true?1:st[k]===false?0:st[k])===v))});where()}
+ $$('[data-set]').forEach(b=>{const[k,v]=b.dataset.set.split(':');b.setAttribute('aria-pressed',String(String(st[k]===true?1:st[k]===false?0:st[k])===v))});const d=$('#toc');d&&d.classList.toggle('outline',st.mode==='outline');points();where()}
+/* височината на двете ленти: от нея зависят менютата и мястото, на което застава целта на връзка */
+const size=()=>R.style.setProperty('--sh',BAR.getBoundingClientRect().height.toFixed(2)+'px');if(BAR){size();if('ResizeObserver'in window)new ResizeObserver(size).observe(BAR);else addEventListener('resize',size)}
 mq.addEventListener&&mq.addEventListener('change',apply);
-document.addEventListener('click',e=>{const t=e.target.closest('button,a,h2,h3');
- if(!e.target.closest('.dd'))$$('.pop').forEach(p=>p.hidden=true);
+const shut=()=>{$$('.pop').forEach(p=>p.hidden=true);$$('[data-menu]').forEach(b=>b.setAttribute('aria-expanded','false'))};
+document.addEventListener('click',e=>{const t=e.target.closest('button,a,h2,h3'),out=B.classList.contains('outline');
+ if(!e.target.closest('.dd'))shut();
  if(!t)return;
- if(t.dataset.menu){const p=$('#'+t.dataset.menu),h=p.hidden;$$('.pop').forEach(q=>q.hidden=true);p.hidden=!h;t.setAttribute('aria-expanded',String(h));if(h){const r=p.getBoundingClientRect(),y=t.closest('.bar').getBoundingClientRect().top;if(r.bottom>innerHeight&&y>4)scrollBy({top:Math.min(r.bottom-innerHeight+10,y-3),behavior:'smooth'})}return}
- if(t.dataset.set){const[k,v]=t.dataset.set.split(':');st[k]=k==='ed'?v==='1':v;LS.s(k,v);keep(apply);return}
- if(t.dataset.fs){st.fs=Math.max(14,Math.min(24,st.fs+ +t.dataset.fs));LS.s('fs',st.fs);keep(()=>{apply();refit()});return}
+ if(t.dataset.menu){const p=$('#'+t.dataset.menu),h=p.hidden;shut();p.hidden=!h;t.setAttribute('aria-expanded',String(h));if(h){const r=p.getBoundingClientRect(),y=BAR.getBoundingClientRect().top;if(r.bottom>innerHeight&&y>4)scrollBy({top:Math.min(r.bottom-innerHeight+10,y),behavior:'smooth'})}return}
+ if(t.dataset.set){const[k,v]=t.dataset.set.split(':'),f=()=>{st[k]=k==='ed'?v==='1':v;LS.s(k,v);apply();lazy()},n=()=>$$('main .open').length;if(k==='mode'&&v!==st.mode){const o=v==='full'&&BK&&BK.n===n()&&Math.abs(BK.y-scrollY)<60?BK.o:null,a=spot();f();if(o)hold(o);else put(a);BK=v==='outline'?{o:a,y:scrollY,n:n()}:null}else same(f);if(k==='mode')shut();return}
+ if(t.dataset.fs){same(()=>{st.fs=Math.max(14,Math.min(24,st.fs+ +t.dataset.fs));LS.s('fs',st.fs);apply();refit()});return}
  if(t.dataset.toc!==undefined){drawer($('#toc').hidden);return}
- if(t.dataset.go){t.dataset.go==='b'?history.back():history.forward();return}
- if((t.tagName==='H2'||t.tagName==='H3')&&B.classList.contains('outline')&&!e.target.closest('a')){t.parentNode.classList.toggle('open');lazy();return}
+ if(t.dataset.go){t.dataset.go==='f'?hi<hm&&history.forward():hi>0?history.back():scrollTo(0,0);return}
+ if(t.dataset.all!==undefined){all(t.dataset.all==='1');return}
+ if(t.matches('.pm')){fold(t.closest('.s1,.s2,.ti'));return}
+ /* всяка препратка “Търсене” отваря менюто на място; в самостоятелната страница search.html лупата води към началото */
+ if(t.matches('a[href]')&&base(t)==='search.html'&&!(e.ctrlKey||e.metaKey||e.shiftKey)){if(sb){if(t.matches('.sr')){e.preventDefault();if(hi>0)history.back();else location.href='index.html'}return}e.preventDefault();if(on)spClose();else{drawer(false);spOpen()}return}
+ if(out&&(t.matches('main h2,main h3')||t.matches('main .hn'))&&t.closest('.s1')){const h=t.closest('h2,h3');if(h&&h.parentNode.matches('.s1,.s2')){e.preventDefault();fold(h.parentNode);return}}
  if(t.matches('.fn a')){e.preventDefault();note(t.getAttribute('href').slice(1));return}
  if(t.matches('.fnp .x')){$('.fnp').hidden=true;return}
- const h=t.getAttribute&&t.getAttribute('href');if(h&&h[0]==='#'&&h.length>1){drawer(false);reveal(decodeURIComponent(h.slice(1)))}
+ const h=t.getAttribute&&t.getAttribute('href');if(h&&h[0]==='#'&&h.length>1){const i=decodeURIComponent(h.slice(1)),z=i===decodeURIComponent(location.hash.slice(1));drawer(false);reveal(i);if(on&&!(e.ctrlKey||e.metaKey||e.shiftKey)){view(false);if(z){e.preventDefault();state({sp:undefined,o:undefined,q:undefined,l:undefined,y:undefined});hold({i,d:4})}}}
 });
-function keep(f){const y0=72,a=$$('.card p,.card .eq,.pg').find(x=>x.getBoundingClientRect().bottom>y0),t=a&&a.getBoundingClientRect().top;f();if(a&&a.offsetParent)scrollBy(0,a.getBoundingClientRect().top-t)}
-function reveal(id){const x=document.getElementById(id);if(!x)return;let s=x.closest('section');while(s){s.classList.add('open');s=s.parentElement.closest('section')}}
+/* ---- изглед “по точки”: [+] и [−]; отворените точки се помнят за всяка страница (общо за двата езика) ---- */
+let OP={};try{OP=JSON.parse(LS.g('open')||'{}')||{}}catch(_){}
+const secs=()=>$$('main').filter(m=>m.offsetParent).flatMap(m=>$$('.s1,.s2',m));
+function fold(s){s.classList.toggle('open');if(!s.matches('.ti'))saved();points();lazy()}
+function saved(){OP[PAGE]=$$('main .open').map(s=>s.id);LS.s('open',JSON.stringify(OP))}
+function points(){const o=B.classList.contains('outline'),S=secs(),n=S.filter(s=>s.classList.contains('open')).length;$$('[data-all="0"]').forEach(b=>b.disabled=!n);$$('[data-all="1"]').forEach(b=>b.disabled=n===S.length);
+ $$('main.card section.s1>h2>span,main.card section.s2>h3>span').forEach(h=>{if(o){h.tabIndex=0;h.setAttribute('role','button');h.setAttribute('aria-expanded',String(h.parentNode.parentNode.classList.contains('open')))}else if(h.hasAttribute('role')){h.removeAttribute('tabindex');h.removeAttribute('role');h.removeAttribute('aria-expanded')}});
+ $$('.pm').forEach(b=>{const p=b.closest('.s1,.s2,.ti'),w=p.classList.contains('open');b.setAttribute('aria-expanded',String(w));b.setAttribute('aria-label',(w?T.shut:T.open)+': '+(p.dataset.h||(b.nextElementSibling||p).textContent))})}
+function all(on){const a=spot();$$('main').filter(m=>m.offsetParent).forEach(m=>$$('.s1,.s2',m).forEach(s=>s.classList.toggle('open',on)));saved();points();lazy();put(a);where()}
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.matches&&t.matches('h2>span[role=button],h3>span[role=button]')){e.preventDefault();fold(t.parentNode.parentNode)}});
+function reveal(id){const x=document.getElementById(id);if(!x||!B.classList.contains('outline'))return;let s=x.closest('section'),c=0;while(s){if(s.matches('main .s1,main .s2')&&!s.classList.contains('open')){s.classList.add('open');c=1}s=s.parentElement.closest('section')}if(c){saved();points()}}
+/* ---- мястото на екрана: блокът под лентата и каква част от него е минала (f) или колко под нея е (d); put връща същото място ---- */
+const CAND='main p[id],main .eq[id],main .bi[id],main .note[id],main section[id]>h2,main section[id]>h3,main section[id]>h4,main.idx .toc a,main .tm,main .res',
+ find=i=>document.getElementById(i)||$$('main [data-i]').find(x=>x.dataset.i.split(' ').includes(i))||$$('main.idx .toc a').find(x=>x.getAttribute('href')===i),line=()=>(BAR?BAR.getBoundingClientRect().height:0)+6;
+function spot(){if(!BAR||BAR.getBoundingClientRect().top>1)return{y:Math.round(scrollY)};const y=line(),x=$$(CAND).find(e=>e.offsetParent&&e.getBoundingClientRect().bottom>y);if(!x)return{y:Math.round(scrollY)};
+ const r=x.getBoundingClientRect(),h=/^H\d$/.test(x.tagName),o={i:h?x.parentNode.id:x.id||x.dataset.i||x.getAttribute('href')};if(h)o.h=1;else if(x.matches('p,.eq,.bi,.note'))o.o=1;if(r.top<y)o.f=+((y-r.top)/r.height).toFixed(4);else o.d=Math.round(r.top-y);return o}
+function put(o){if(!o)return;if(o.y!==undefined){scrollTo(0,o.y);return}let x=find(o.i);if(!x)return;let s=x;while(s&&!s.offsetParent)s=s.parentElement&&s.parentElement.closest('section[id]');if(!s)return;const y=line();
+ if(s!==x){scrollBy(0,$('h2,h3',s).getBoundingClientRect().top-y-2);return}if(o.h)x=$('h2,h3,h4',x)||x;const r=x.getBoundingClientRect();scrollBy(0,r.top-(o.f!==undefined?y-o.f*r.height:y+(o.d||0)))}
+let BK=null;function same(f){const a=spot();f();put(a)}
+/* след зареждането: мястото се пази, докато формулите над него се преобразуват, освен ако читателят вече превърта */
+let hands=0;['wheel','touchstart','keydown','pointerdown'].forEach(n=>addEventListener(n,()=>hands++,{passive:true,capture:true}));
+function hold(o){const h=hands,m=$$('main').find(x=>x.offsetParent);let q=null;const f=()=>{if(hands===h)put(o);else if(q){q.disconnect();q=null}};f();[0,60,250,700,1500,2600].forEach(t=>setTimeout(f,t));if(m&&'ResizeObserver'in window){q=new ResizeObserver(f);q.observe(m);setTimeout(()=>q&&q.disconnect(),2e4)}}
+/* предаване на мястото на следващата страница (другият език, другото изложение, новата версия на страницата) */
+const pass=(p,o)=>SS.s('at',JSON.stringify({p,o,t:Date.now()})),at=(()=>{const v=SS.g('at');SS.d('at');try{const a=JSON.parse(v);return a&&a.p===PAGE&&Date.now()-a.t<6e4?a.o:null}catch(_){return null}})();
+/* ---- “назад” и “напред”: местата, посетени в сайта; ако няма предишно, “назад” отива в началото на страницата ---- */
+let hi=0,hm=0;
+function hist(load){const s=history.state,p=SS.g('hi'),r=SS.g('hr');hi=+(p||0);hm=+(SS.g('hm')||0);if(s&&s.n!==undefined)hi=s.n;else{if(p===null||load&&!r&&/^http/.test(location.protocol)&&!document.referrer.startsWith(ROOT))hi=0;else if(!r)hi++;hm=hi;try{history.replaceState({...s,n:hi},'')}catch(_){}}
+ SS.d('hr');SS.s('hi',hi);SS.s('hm',hm=Math.max(hi,hm));$$('[data-go=f]').forEach(b=>b.disabled=hi>=hm)}
+addEventListener('popstate',()=>{hist();sync()});addEventListener('hashchange',()=>{hist();sync()});
 const sb=$('#q');
-/* ---- език: бутонът води до същото място на другия език (същия абзац или същия раздел) ---- */
-function spot(){if(scrollY<260||!$('.where'))return'';let x=null;
- if(B.dataset.same!==undefined)x=$$('main p[id],main .eq[id]').find(x=>x.offsetParent&&x.getBoundingClientRect().bottom>200);
- else $$('main section[id^="sec-"],#bib').forEach(s=>{if(s.getBoundingClientRect().top<140)x=s});
- return x&&x.id?'#'+x.id:''}
-document.addEventListener('click',e=>{const t=e.target.closest('a[data-lang]');if(t)t.href=t.getAttribute('href').split('#')[0].split('?')[0]+spot()},true);
+/* ---- език: на другия език се показва същото, което е на екрана – същото място, същите отворени точки, същият изглед и изложение ---- */
+const base=a=>a.getAttribute('href').split(/[?#]/)[0],lang=e=>e.target.closest&&e.target.closest('a[data-lang]'),
+ list=()=>{const q=sb||tf;if(!q||!q.value.trim())return{};return{q:q.value,l:$$(sb?'.res':'.tm').filter(a=>!a.hidden).map(a=>a.dataset.i)}};
+addEventListener('pointerdown',e=>{const t=lang(e);if(t){const o=spot();t.href=base(t)+(o.i&&/^[\w.\-]+$/.test(o.i)?'#'+o.i:'')}},true);   /* за отваряне в нов прозорец */
+document.addEventListener('click',e=>{const t=lang(e);if(!t||e.ctrlKey||e.metaKey||e.shiftKey)return;if(pass(PAGE,{...spot(),...list(),...sps()}))t.href=base(t)},true);
 /* ---- съдържание и текущ раздел ---- */
-function drawer(o){const d=$('#toc');if(!d)return;d.hidden=!o;$('.dim').hidden=!o;if(o){const c=$('#toc a.on');c&&c.scrollIntoView({block:'center'})}}
-const dim=$('.dim');dim&&dim.addEventListener('click',()=>drawer(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'){drawer(false);$$('.pop').forEach(p=>p.hidden=true);const f=$('.fnp');if(f)f.hidden=true}});
-const heads=$$('section.s1,section.s2,.pg[data-h]');let wl=null;
-function where(){const w=$('.where');if(!w)return;let c=null;for(const s of heads){if(s.getBoundingClientRect().top<120)c=s;else if(!s.matches('.s1'))break}
- const m=st.mode==='outline'?T.outline:T.full,t=c?(c.dataset.h||(($('.hn',c).textContent?'§\u202f'+$('.hn',c).textContent+' ':'')+$('h2>span,h3>span',c).textContent.replace(/\s+/g,' '))):T.start;const k=(w.dataset.p||'')+t;if(k!==wl){w.textContent=k;wl=k}
- const id=c&&c.id;$$('#toc a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))}
-let tk=0;addEventListener('scroll',()=>{if(!tk){tk=1;requestAnimationFrame(()=>{tk=0;where()})}},{passive:true});
+function toc(){const b=$('#tocb'),M=window.TG_TOC;if(!b||b.firstChild||!M)return;const A=(h,n,t)=>'<a href="'+h+'"><span class="n">'+n+'</span><span>'+t+'</span></a>';
+ b.innerHTML=['lec','them'].map(k=>'<ul class="toc by-'+k+'">'+(M[k]||[]).map(([f,n,t,S])=>{const c=f===PAGE;let h='',v=0;S.forEach(([l,m,x,i])=>{l=Math.min(l,2);h+=!v?'<li>':l>v?'<ul><li>':l<v?'</li></ul></li><li>':'</li><li>';v=l;h+=A(c?'#'+i:f+'.html#'+i,m,x)});h+=v>1?'</li></ul></li>':v?'</li>':'';
+  return'<li class="ti'+(c?' open':'')+'"'+(c?' data-c':'')+'><div class="tr"><button class="pm" type="button"></button>'+A(c?'#top':f+'.html',n,t)+'</div>'+(h?'<ul>'+h+'</ul>':'')+'</li>'}).join('')+'</ul>').join('');points();wl=null;where()}
+function drawer(o){const d=$('#toc');if(!d)return;const w=!d.hidden;if(o)toc();d.hidden=!o;$('.dim').hidden=!o;$('.mb[data-toc]').setAttribute('aria-expanded',String(!!o));if(o){shut();const c=$$('#toc a.on,#toc .ti[data-c]>.tr a').find(a=>a.offsetParent&&a.matches('.on'))||$$('#toc .ti[data-c]>.tr a').find(a=>a.offsetParent);d.scrollTop=c?c.getBoundingClientRect().top+d.scrollTop-d.clientHeight/2:0;$('.dt button',d).focus({preventScroll:true})}else if(w&&(d.contains(document.activeElement)||document.activeElement===B))$('.mb').focus({preventScroll:true})}
+const dim=$('.dim');dim&&dim.addEventListener('click',()=>drawer(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('[data-menu][aria-expanded=true]'),d=$('#toc'),c=m||d&&!d.hidden;drawer(false);shut();m&&m.focus();const f=$('.fnp');if(f)f.hidden=true;if(on&&!c)spClose()}});
+const heads=$$('section.s1,section.s2,main [data-h]');let wl=null;
+const tx=e=>{const c=e.cloneNode(true);$$('mfrac',c).reverse().forEach(f=>{const [a,b]=[...f.children].map(x=>x.textContent.trim());f.replaceWith(a==='1'&&b==='2'?'½':a+'/'+b)});return c.textContent};   // (½, 0), а не (12, 0)
+heads.forEach(s=>{const z=(window.TG_H||{})[s.id];if(z)s.dataset.h=z;if(s.dataset.h===undefined){const h=$('h2>span,h3>span',s),n=$('.hn',s);if(h&&n)s.dataset.h=(n.textContent?'§\u202f'+n.textContent+' ':'')+tx(h).replace(/[\u2061-\u2064]/g,'').replace(/\s+/g,' ').trim()}if(B.dataset.them&&s.dataset.h)s.dataset.h=s.dataset.h.replace(/^§\u202f(\d+) /,(EN?'Ch.':'гл.')+'\u00a0$1. ')});
+function where(){const w=$('.where');if(!w)return;const y=line()+38;let c=null;for(const s of heads){if(!s.offsetParent)continue;if(s.getBoundingClientRect().top<y)c=s;else break}
+ const k=c?(w.dataset.p||'')+(c.dataset.h||''):(w.dataset[B.classList.contains('them')?'st':'sl']||(w.dataset.p||'')+T.start);if(k===wl)return;w.textContent=w.title=wl=k;const id=c&&c.id;$$('#toc a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))}
+let tk=0;addEventListener('scroll',()=>{if(!tk){tk=1;requestAnimationFrame(()=>{tk=0;where();room()})}},{passive:true});
 /* ---- бележки под линия ---- */
 function note(id){const n=document.getElementById(id);if(!n)return;let f=$('.fnp');if(!f){f=document.createElement('div');f.className='fnp';f.innerHTML='<button class="x" aria-label="'+T.close+'">✕</button><p></p>';B.append(f)}const p=$('p',f);p.innerHTML='';const s=$('div',n);tex([s]).then(()=>{p.innerHTML='<b>'+n.dataset.k+'.</b> '+s.innerHTML});f.hidden=false}
 /* ---- формули: MathJax, когато наближат екрана; без него остава MathML ---- */
 let ready=null;function mj(){return ready||(ready=new Promise(r=>{const t=()=>window.MathJax&&MathJax.startup&&MathJax.startup.promise?MathJax.startup.promise.then(()=>{hook();r(true)}):setTimeout(t,60);t()}))}
 let chain=Promise.resolve();const done=new WeakSet();
 function tex(els){const e=els.filter(x=>x&&!done.has(x)&&x.querySelector('math'));e.forEach(x=>done.add(x));if(!e.length)return chain;return chain=chain.then(mj).then(()=>MathJax.typesetPromise(e)).then(()=>e.forEach(fit)).catch(()=>{})}
-const SEL='.card p,.card .eq,.card h2,.card h3,.card h4,.card .li,figcaption,td,.bi,.note>div,.lc li,.lc h2,.lc .a,.lc p,.title h1,.mi,.pn a,.toc a,.tm,.res',blocks=$$(SEL).filter(x=>x.querySelector('math')&&!x.parentElement.closest(SEL));
+const SEL='.card p,.card .eq,.card h2,.card h3,.card h4,.card .li,figcaption,td,.bi,.note>div,.title h1,.pn a,.toc a,.tm,.res,.idx .tt,.idx .a,.idx .lgn p,.idx .lgn li',blocks=$$(SEL).filter(x=>x.querySelector('math')&&!x.parentElement.closest(SEL));
 let io=null;if('IntersectionObserver'in window){let q=[],w=0;io=new IntersectionObserver(es=>{es.forEach(x=>{if(x.isIntersecting){io.unobserve(x.target);q.push(x.target)}});if(q.length&&!w){w=1;setTimeout(()=>{const a=q.splice(0);w=0;for(let i=0;i<a.length;i+=8)tex(a.slice(i,i+8))},20)}},{rootMargin:'1100px 0px'});blocks.forEach(b=>io.observe(b))}else tex(blocks);
 function lazy(){if(io)blocks.forEach(b=>{if(!done.has(b)){io.unobserve(b);io.observe(b)}})}
 /* ---- пренасяне, както в LaTeX: в текста – след знак за отношение или действие, в изведените формули – преди него ---- */
@@ -92,13 +131,15 @@ function lev(r,i){const x=r[i],p=r[i-1],D=3*x.D;if(p.c===4||x.c===5||x.c===6||(x
 function glue(c){const o=IT.get(c)||{};if(o.g)return o;o.g=1;IT.set(c,o);o.a=o.b='';const nx=(n,k)=>{while(!n[k]&&/^(INS|EM|STRONG|B|I)$/.test(n.parentElement.tagName))n=n.parentElement;return n[k]};
  let t=nx(c,'nextSibling'),m;if(t&&t.nodeType===3&&(m=/^(?:[,.;:!?)\]”’…]+[-‑]?|\u00a0?[-‑–—]|\u00a0[^\s\u00a0]{1,9})/.exec(t.data))){o.b=m[0];t.data=t.data.slice(m[0].length)}else if(t&&t.nodeType===1&&t.matches('sup.fn')){o.b=t}
  t=nx(c,'previousSibling');if(t&&t.nodeType===3&&(m=/(?:[(\[“‘]+|(?:^|(?<=\s))[^\s\u00a0]{1,9}\u00a0[(\[“‘]*)$/.exec(t.data))){o.a=m[0];t.data=t.data.slice(0,-m[0].length)}return o}
-function inl(c){const o=glue(c),V=o.v=o.v||$('svg',c);if(!V)return;const nb=(a,v,b)=>{if(!a&&!b)return v;const x=document.createElement('span');x.className='nb';x.append(a,v,b);return x},one=()=>c.replaceChildren(nb(o.a,V,o.b));c.classList.remove('ws');c.style.fontSize='';if(V.parentNode!==c)c.replaceChildren(V);
+function inl(c){const o=glue(c),V=o.v=o.v||$('svg',c);if(!V)return;o.am=o.am||$('mjx-assistive-mml',c);inl1(c,o,V);if(o.am)c.append(o.am)}
+function inl1(c,o,V){const nb=(a,v,b)=>{if(!a&&!b)return v;const x=document.createElement('span');x.className='nb';x.append(a,v,b);return x},one=()=>c.replaceChildren(nb(o.a,V,o.b));c.classList.remove('ws');c.style.fontSize='';if(V.parentNode!==c)c.replaceChildren(V);
  const w=V.getBoundingClientRect().width;if(w<96||!o.rows)return one();let p=c.parentElement;while(p&&/^inline/.test(getComputedStyle(p).display))p=p.parentElement;if(!p||!p.clientWidth)return one();
  const W=p.clientWidth-px(p,'paddingLeft')-px(p,'paddingRight'),fs=w/(V.viewBox.baseVal.width/1e3),r=o.rows[0];const big=()=>{one();if(w>W+1){if(W/w>=.62)c.style.fontSize=ms(W/w*99);else c.classList.add('ws')}};if(o.al||w<=Math.min(.6*W,12*fs))return big();
  const len=(a,b)=>r.slice(a,b).reduce((s,i,k)=>s+(k?i.a:0)+i.w,0);let B=null;for(let L=1;L<=(w<=W?1:12);L++){const q=[0];for(let i=1;i<r.length;i++){const t=lev(r,i);if(t&&t<=L&&(w>W||len(0,i)>1.6&&len(i,r.length)>2.4))q.push(i)}q.push(r.length);const P=q.slice(1).map((e,k)=>r.slice(q[k],e));if(P.length<2&&w<=W)return one();B=P;if(P.every(a=>a.reduce((s,i,k)=>s+(k?i.a:0)+i.w,0)*fs<=W+1))break}
  if(!B||B.length<2)return big();const S=B.map(a=>draw(a,V)),n=S.length-1;S.forEach((s,k)=>{if(k<n)s.style.marginRight=(Math.min(.6,B[k+1][0].a)*1e3*parseFloat(V.getAttribute('width'))/V.viewBox.baseVal.width).toFixed(3)+'ex'});const wide=Math.max(...S.map(s=>s.w*fs));S[0]=nb(o.a,S[0],'');S[n]=nb('',S[n],o.b);c.replaceChildren(...S);if(wide>W+1){if(W/wide>=.62)c.style.fontSize=ms(W/wide*99);else c.classList.add('ws')}}
 /* изведените формули: номерът отдолу -> леко свиване (до 90%) -> няколко реда -> плъзгач */
-function dis(e){const s=$('.eqs',e),c=$('mjx-container',s),no=$('.no',e);if(!c)return;const o=IT.get(c)||{};if(e.rn){no.replaceChildren(...e.rn);e.rn=null}if(no)no.style.bottom='';if(o.v&&o.v.parentNode!==c)c.replaceChildren(o.v);const V=o.v=o.v||$('svg',c);c.style.fontSize='';e.classList.remove('below','brk','last');const z=$('.sld',e);if(z)z.remove();if(!e.clientWidth||!V)return;
+function dis(e){const c=$('.eqs mjx-container',e);if(!c)return;const o=IT.get(c)||{};IT.set(c,o);o.am=o.am||$('mjx-assistive-mml',c);dis1(e);if(o.am)c.append(o.am)}
+function dis1(e){const s=$('.eqs',e),c=$('mjx-container',s),no=$('.no',e);if(!c)return;const o=IT.get(c)||{};if(e.rn){no.replaceChildren(...e.rn);e.rn=null}if(no)no.style.bottom='';if(o.v&&o.v.parentNode!==c)c.replaceChildren(o.v);const V=o.v=o.v||$('svg',c);c.style.fontSize='';e.classList.remove('below','brk','last');const z=$('.sld',e);if(z)z.remove();if(!e.clientWidth||!V)return;
  const w=V.getBoundingClientRect().width,mu=e.classList.contains('multi')&&o.rows&&no.children.length===o.rows.length;if(w<=s.clientWidth+1)return;e.classList.add('below');const A=s.clientWidth;if(w<=A+1&&!mu)return;if(A/w>=.9&&!mu){c.style.fontSize=ms(A/w*99.4);return}
  const em=w/(V.viewBox.baseVal.width/1e3);let best=null;if(o.rows)for(const k of[1,.94,.88,.82,.76,.7,.65,.6]){if(k<.88&&best&&(k<.8||best.m<20))break;const W=A/(em*k)-(o.bo?1:.05),L=o.rows.map(r=>lay(r,W,o.al));if(L.every(Boolean)){const C=L.reduce((t,l)=>t+l.c,0)+(1-k)*75;if(!best||C<best.C)best={k,L,C,m:Math.max(...L.map(l=>l.m))}}}
  if(best){const u=1e3*parseFloat(V.getAttribute('width'))/V.viewBox.baseVal.width,D=(k)=>{const x=document.createElement('div');x.className=k;return x},F=[];let g=null,pd=0;if(mu)e.rn=[...no.children];
@@ -107,23 +148,64 @@ function dis(e){const s=$('.eqs',e),c=$('mjx-container',s),no=$('.no',e);if(!c)r
  c.style.fontSize=ms(88);if(V.getBoundingClientRect().width<=A+1)return;
  const d=document.createElement('div');d.className='sld';d.innerHTML='<button aria-label="'+T.left+'">←</button><input type="range" min="0" max="1000" value="0" aria-label="'+T.scroll+'"><button aria-label="'+T.right+'">→</button>';e.append(d);const r=$('input',d),m=()=>s.scrollWidth-s.clientWidth;s.scrollLeft=0;r.oninput=()=>{s.scrollLeft=m()*r.value/1000};s.onscroll=()=>{r.value=1000*s.scrollLeft/(m()||1)};const[l,g]=$$('button',d);l.onclick=()=>s.scrollBy({left:-160,behavior:'smooth'});g.onclick=()=>s.scrollBy({left:160,behavior:'smooth'})}
 function fit(b){$$('mjx-container',b).forEach(c=>{if(!c.closest('.eqs'))inl(c)});(b.matches('.eq')?[b]:$$('.eq',b)).forEach(dis)}
+addEventListener('beforeprint',()=>{try{if(!(window.MathJax&&MathJax.typeset&&MathJax.startup.document))return;hook();const e=blocks.filter(b=>!done.has(b));e.forEach(b=>done.add(b));if(e.length){MathJax.typeset(e);e.forEach(fit)}}catch(_){}});
 function refit(){blocks.forEach(e=>{if(done.has(e))fit(e)})}let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;clearTimeout(refit.t);refit.t=setTimeout(refit,150)}});
-/* ---- търсене ---- */
-if(sb&&window.TG_INDEX){const N=s=>s.toLowerCase().replace(/[\u00ad\u2060]/g,'').replace(/\u2011/g,'-').replace(/ѝ/g,'и').replace(/[’‘]/g,"'").normalize('NFC'),I=window.TG_INDEX,L=window.TG_SEM,out=$('#out'),cn=$('#cn'),E=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));let tm=0;
- I.forEach(x=>x.n=N(x.h+' '+x.t));
- const go=()=>{const w=N(sb.value).split(/\s+/).filter(x=>x.length>1);out.innerHTML='';if(!w.length){cn.textContent=T.hint;return}
-  const r=I.filter(x=>w.every(y=>x.n.includes(y)));cn.textContent=r.length?(T.found+r.length+(r.length>150?T.first:'')):T.none;
-  out.innerHTML=r.slice(0,150).map(x=>{const t=x.t,n=N(t);let p=n.indexOf(w[0]);if(p<0)p=0;const a=Math.max(0,p-70);let s=E((a?'… ':'')+t.slice(a,p+170)+(p+170<t.length?' …':''));w.forEach(y=>{s=s.replace(new RegExp(y.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/'/g,"['’‘]"),'gi'),m=>'<mark>'+m+'</mark>')});return '<a class="res" href="'+x.l+'.html#'+x.a+'"><b>'+E(L[x.l])+(x.s?', §\u202f'+x.s:'')+(x.h?' '+E(x.h):'')+'</b>'+s+'</a>'}).join('');
-  try{history.replaceState(null,'','?q='+encodeURIComponent(sb.value))}catch(_){}};
- sb.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(go,160)});const q=new URLSearchParams(location.search).get('q');if(q)sb.value=q;go()}
-const tf=$('#tf');if(tf)tf.addEventListener('input',()=>{const v=tf.value.toLowerCase().trim();$$('.tm').forEach(a=>a.hidden=!!v&&!a.textContent.toLowerCase().includes(v));$$('.tm').forEach(a=>a.style.display=a.hidden?'none':'');$$('.al').forEach(h=>h.style.display=v?'none':'')});
+/* ---- търсене: общо за страницата search.html и за менюто под лентата; I – местата, L – имената на страниците, pg – отворената страница ---- */
+const hint=()=>B.classList.contains('them')||LS.g('expo')==='them'?T.hintT:T.hint;
+const KC=new Map(),K=c=>{let v=KC.get(c);if(v===undefined){v=/[\u00ad\u2060]/.test(c)?'':/[\u2010-\u2015\u2212]/.test(c)?'-':/[’‘]/.test(c)?"'":/\s/.test(c)?' ':/[Йй]/.test(c)?'й':c.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();KC.set(c,v)}return v},LT=/[a-zа-я]/,
+ /* текст -> [изравнен текст, мястото на всеки знак в първоначалния] */
+ nm=s=>{let n='',p=[],i=0;for(const c of s){const v=K(c);if(!(v===' '&&n.endsWith(' '))){n+=v;for(let z=0;z<v.length;z++)p.push(i)}i+=c.length}let m='';const r=[];for(let k=0;k<n.length;k++){if(n[k]==='-'&&s[p[k]]!=='\u2212'&&LT.test(n[k-1]||'')&&LT.test(n[k+1]||''))continue;m+=n[k];r.push(p[k])}return[m,r]};
+function finder(sb,cn,out,{I,L},pg){const E=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));I.forEach(x=>{if(x.q===undefined){x.q=nm(x.t)[0];x.g=nm(x.h)[0]}});
+ const mk=(t,R)=>{if(!R)return E(t);const[n,r]=nm(t);let h='',at=0;for(const m of n.matchAll(R)){const a=r[m.index],z=r[m.index+m[0].length-1];if(a<at)continue;const b=z+(t.codePointAt(z)>65535?2:1);h+=E(t.slice(at,a))+'<mark>'+E(t.slice(a,b))+'</mark>';at=b}return h+E(t.slice(at))};
+ const show=(r,f,R,add='')=>{cn.textContent=r.length?(T.found+r.length+(r.length>150?T.first:'')+add):T.none;
+  out.innerHTML=r.slice(0,150).map(x=>{const t=x.t,[n,p]=nm(t);let k=f?n.indexOf(f):-1;if(k<0&&R)k=n.search(R);k=k<0?0:p[k];let a=Math.max(0,k-70),b=Math.min(t.length,k+170);if(a&&/[\udc00-\udfff]/.test(t[a]))a--;if(/[\udc00-\udfff]/.test(t[b]||''))b++;return'<a class="res" data-i="'+x.l+'#'+x.a+'" href="'+(x.l===pg?'':x.l+'.html')+'#'+x.a+'"><b>'+E(L[x.l])+(x.s?', §\u202f'+x.s:'')+(x.h?' '+mk(x.h,R):'')+'</b>'+(a?'… ':'')+mk(t.slice(a,b),R)+(b<t.length?' …':'')+'</a>'}).join('')};
+ const go=()=>{const f=nm(sb.value)[0].trim(),w=f.split(' ').filter(x=>x.length>1);out.innerHTML='';if(!w.length){cn.textContent=f?T.two:hint();return false}
+  const R=new RegExp([...w].sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');show(I.filter(x=>w.every(y=>x.q.includes(y)||x.g.includes(y))),f,R);return true};
+ return{go,same:l=>{const m=new Set(l);show(I.filter(x=>m.has(x.l+'#'+x.a)),'',null,T.same)}}}
+if(sb&&window.TG_INDEX){const f=finder(sb,$('#cn'),$('#out'),{I:window.TG_INDEX,L:window.TG_SEM}),go=()=>{if(f.go())try{history.replaceState(history.state,'','?q='+encodeURIComponent(sb.value))}catch(_){}};let tm=0;sb.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(go,160)});const q=new URLSearchParams(location.search).get('q');if(at&&at.l){sb.value=at.q;f.same(at.l)}else{if(q)sb.value=q;go()}}
+/* ---- търсене на място: меню под двете ленти; отваря се там, където е натисната лупата, без да се мести текстът, а второто натискане го скрива (указания от 28.12.2026 г., 13:40 и 14:39) ----
+   Отвореното меню е отделно място в “назад” и “напред”, затова го скрива и бутонът за връщане на телефона. В history.state: sp – менюто е отворено (1 – с лупата, 2 – заедно със страницата, напр. след смяна на езика),
+   o – мястото на екрана, q, l, y – думата, намерените места (само ако са пренесени от другия език) и превъртането на списъка. */
+const SR=sb?null:$('.ctx .sr'),SL=SR&&SR.title,VB=window.visualViewport,IX={},touch=()=>matchMedia('(pointer:coarse)').matches,kind=()=>B.dataset.them?'them':B.dataset.lec?'lec':LS.g('expo')==='them'?'them':'lec',
+ state=o=>{try{history.replaceState({...history.state,...o},'')}catch(_){}},was=()=>{try{return JSON.parse(SS.g('sq.'+R.lang))||{}}catch(_){return{}}},ids=()=>$$('.res',lst).map(a=>a.dataset.i),
+ index=k=>IX[k]||(IX[k]=new Promise((ok,no)=>{const s=document.createElement('script');s.src='search-index'+(k==='them'?'-t':'')+'.js?v='+$('meta[name=site-build]').content;s.onload=()=>ok({I:window.TG_INDEX,L:window.TG_SEM});s.onerror=()=>{IX[k]=null;s.remove();no()};document.head.append(s)}));
+let sp=null,dm,inp,clr,cnt,lst,on=false,busy=0,F=null,alien=false;
+function make(){sp=document.createElement('div');sp.id='sp';sp.className='sp';sp.hidden=true;sp.setAttribute('role','search');sp.setAttribute('aria-label',SL);
+ sp.innerHTML='<div class="spf"><input class="sb" type="search" enterkeyhint="search" autocomplete="off" placeholder="'+T.ph+'" aria-label="'+T.ph+'"><button class="spx" type="button" aria-label="'+T.clr+'" title="'+T.clr+'" hidden>✕</button></div><p class="cntr" role="status"></p><div class="spl"></div>';
+ dm=document.createElement('div');dm.className='dm';dm.hidden=true;BAR.append(sp);BAR.after(dm);inp=$('input',sp);clr=$('.spx',sp);cnt=$('.cntr',sp);lst=$('.spl',sp);SR.setAttribute('aria-controls','sp');
+ let tm=0;const typed=()=>{clr.hidden=!inp.value;alien=false;clearTimeout(tm);tm=setTimeout(()=>{if(!on)return;if(F)F.go();else fill(inp.value);lst.scrollTop=0;keep();room()},160)};
+ inp.addEventListener('input',typed);inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&touch())inp.blur()});clr.addEventListener('click',()=>{inp.value='';typed();inp.focus({preventScroll:true})});
+ lst.addEventListener('touchmove',()=>inp.blur(),{passive:true});dm.addEventListener('click',spClose);dm.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
+ if(VB){VB.addEventListener('resize',room);VB.addEventListener('scroll',room)}addEventListener('resize',room)}
+/* менюто се побира над клавиатурата; ако лентата е под заглавието и няма място, тя отива горе, а при скриване текстът се връща */
+function room(t){if(!on)return;const y=BAR.getBoundingClientRect().top,V=VB?VB.height:innerHeight,g=()=>(VB?VB.offsetTop:0)+V-BAR.getBoundingClientRect().bottom-14;
+ if(y>1&&(t===true||g()<Math.min(lst.scrollHeight+sp.offsetHeight-lst.offsetHeight,.6*V))){hands++;scrollBy(0,y)}sp.style.maxHeight=Math.max(150,Math.round(g()))+'px'}
+function view(w,f){if(w&&!sp)make();if(!sp||on===w)return;const c=sp.contains(document.activeElement);on=w;sp.hidden=dm.hidden=!w;SR.setAttribute('aria-expanded',String(w));SR.title=w?T.hs:SL;SR.setAttribute('aria-label',SR.title);
+ if(w){const n=$('.fnp');if(n)n.hidden=true;room(f&&touch());if(f)inp.focus({preventScroll:true})}else if(c)SR.focus({preventScroll:true})}
+function fill(q,l,y){const k=kind();F=null;inp.value=q||'';clr.hidden=!inp.value;alien=!!l;lst.innerHTML='';cnt.textContent=q?T.wait:hint();
+ index(k).then(X=>{if(k!==kind())return;F=finder(inp,cnt,lst,X,PAGE);if(l&&alien)F.same(l);else F.go();if(y)lst.scrollTop=y;room()},()=>{cnt.textContent=T.err})}
+function keep(){if(!alien)SS.s('sq.'+R.lang,JSON.stringify({q:inp.value,y:Math.round(lst.scrollTop),k:kind()}))}
+const sps=z=>on?{sp:{q:inp.value,l:z||!inp.value?null:ids()}}:{},again=()=>{if(on)fill(alien?was().q:inp.value)};
+function spOpen(){if(busy||on)return;const w=was();state({o:spot(),sp:undefined});try{history.pushState({n:hi+1,sp:1},'');hm=++hi;SS.s('hi',hi);SS.s('hm',hm);$$('[data-go=f]').forEach(b=>b.disabled=true)}catch(_){}const p=pin();view(true,!w.q);p();fill(w.q,null,w.k===kind()?w.y:0);p()}
+function pin(){const o=spot(),e=o.i&&find(o.i),m=()=>e.getBoundingClientRect().top-BAR.getBoundingClientRect().bottom,a=e?m():0,h=hands,f=()=>{const d=e&&on&&hands===h?m()-a:0;if(Math.abs(d)>.5)scrollBy(0,d)};return()=>{f();requestAnimationFrame(()=>{f();requestAnimationFrame(f)});setTimeout(f,120)}}
+function spClose(){if(busy||!on)return;keep();const s=history.state||{};view(false);if(s.sp===1){busy=setTimeout(()=>busy=0,800);history.back()}else{state({sp:undefined,o:undefined,q:undefined,l:undefined,y:undefined});if(s.o)hold(s.o)}}
+/* след “назад”, “напред” или препратка в страницата: менюто е както в това място, а текстът – там, където е бил */
+function sync(){clearTimeout(busy);busy=0;const s=history.state||{};if(s.o){hold(s.o);if(s.sp!==2)state({o:undefined})}if(!SR)return;if(!s.sp)view(false);else if(!on){const w=was();view(true);fill(s.q??w.q,s.l,s.y??w.y)}}
+document.addEventListener('click',e=>{const a=on&&e.target.closest&&e.target.closest('a[href]');if(a&&a!==SR&&!(e.ctrlKey||e.metaKey||e.shiftKey)){keep();state({q:inp.value,l:alien?ids():undefined,y:Math.round(lst.scrollTop),o:spot()})}},true);
+if(SR){SR.setAttribute('role','button');SR.setAttribute('aria-expanded','false');SR.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();SR.click()}});SR.addEventListener('pointerdown',()=>{index(kind()).catch(()=>{})})}
+const tf=$('#tf');if(tf){const no=document.createElement('p');no.className='cntr';no.setAttribute('role','status');no.hidden=true;no.textContent=T.nt;tf.after(no);const F=s=>nm(s)[0].trim();$$('.tm').forEach(a=>a.dataset.k=F($('div',a).textContent));tf.addEventListener('input',()=>{const v=F(tf.value),w=v.split(/\s+/).filter(Boolean);$$('.tm').forEach(a=>a.hidden=!w.every(y=>a.dataset.k.includes(y)));fin(v)});const fin=v=>{no.hidden=$$('.tm').some(a=>!a.hidden);$$('.tm').forEach(a=>a.style.display=a.hidden?'none':'');$$('.al').forEach(h=>h.style.display=v?'none':'')};if(at&&at.l){tf.value=at.q;const m=new Set(at.l);$$('.tm').forEach(a=>a.hidden=!m.has(a.dataset.i));fin(1)}}
 /* ---- автор (variables.js) и проверка за нова версия ---- */
 const A=window.TG_AUTHOR||{};if(A.name)$$('[data-author]').forEach(x=>{x.innerHTML='';x.append(T.author);const y=document.createElement(A.site?'a':'span');y.textContent=(EN&&A.name_en||A.name).replace(/-/g,'\u2011');if(A.site){y.href=A.site;y.rel='author noopener'}x.append(y);x.hidden=false});
-let last=0;async function upd(){if(!/^https?:$/.test(location.protocol)||Date.now()-last<20000)return;last=Date.now();try{const r=await fetch('build.json?_='+Date.now().toString(36),{cache:'no-store'});if(!r.ok)return;const b=(await r.json()).build,c=$('meta[name=site-build]').content;const u=new URL(location.href);if(b&&b!==c&&u.searchParams.get('v')!==b){u.searchParams.set('v',b);location.replace(u.href)}}catch(_){}}
+let last=0;async function upd(){if(!/^https?:$/.test(location.protocol)||Date.now()-last<20000)return;last=Date.now();try{const r=await fetch('build.json?_='+Date.now().toString(36),{cache:'no-store'});if(!r.ok)return;const b=(await r.json()).build,c=$('meta[name=site-build]').content;const u=new URL(location.href);if(b&&b!==c&&u.searchParams.get('v')!==b){u.searchParams.set('v',b);pass(PAGE,{...spot(),...sps(1)});SS.s('hr','1');location.replace(u.href)}}catch(_){}}
 addEventListener('pageshow',upd);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')upd()});
-addEventListener('hashchange',()=>{reveal(decodeURIComponent(location.hash.slice(1)));const x=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(x&&B.classList.contains('outline'))x.scrollIntoView()});
-apply();if(location.hash)reveal(decodeURIComponent(location.hash.slice(1)));
-/* след преобразуването на формулите над целта позицията се коригира */
-if(location.hash){const id=decodeURIComponent(location.hash.slice(1));let moved=false;['wheel','touchstart','keydown'].forEach(n=>addEventListener(n,()=>moved=true,{once:true,passive:true}));[250,700,1500].forEach(t=>setTimeout(()=>{const x=document.getElementById(id);if(x&&!moved)x.scrollIntoView()},t))}
-window.TG={IT,cut,lay,tex:()=>tex(blocks),pending:()=>blocks.filter(b=>!done.has(b)).length};
+/* връщане от друга страница (кеш на браузъра): изгледът е последният избран */
+addEventListener('pagehide',()=>$$('input.sb').forEach(i=>i.defaultValue=i.value)); // Safari изпразва полетата с autocomplete=off при връщане от кеша
+addEventListener('pageshow',e=>{if(!e.persisted)return;SS.d('at');for(const k of['theme','fs','mode'])st[k]=k==='fs'?+(LS.g(k)||17):LS.g(k)||st[k];st.ed=!EN&&LS.g('ed')==='1';hist();apply();sync()});
+addEventListener('hashchange',()=>{const i=decodeURIComponent(location.hash.slice(1));reveal(i);if(i&&B.classList.contains('outline'))put({i,d:4})});
+(OP[PAGE]||[]).forEach(i=>{const x=document.getElementById(i);x&&x.matches('.s1,.s2')&&x.classList.add('open')});let ret=null;{const s=history.state;if(s&&s.o){if(!at)ret=s.o;if(at||s.sp!==2)state({o:undefined})}}
+hist(true);apply();
+if(at||ret){const a=at||ret;if(a.o)reveal(a.i);hold(a)}else if(location.hash){const i=decodeURIComponent(location.hash.slice(1));reveal(i);if(i!=='top')hold({i,d:4})}
+if(SR){const s=history.state||{},w=was();if(at&&at.sp){const{sp:x,...o}=at;state({sp:2,o});view(true);fill(x.q,x.l)}else if(s.sp){view(true);fill(s.q??w.q,s.l,s.y??w.y)}}
+window.TG={at,IT,cut,lay,tex:()=>tex(blocks),pending:()=>blocks.filter(b=>!done.has(b)).length,spot,put,hold,pass,reveal,shut,line,points,sps,again,where:()=>{wl=null;where()}};
+if(window.SQ&&SR)spOpen();
 })();
