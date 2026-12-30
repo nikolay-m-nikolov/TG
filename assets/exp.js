@@ -3,52 +3,51 @@
 (()=>{'use strict';
 const $$=(s,e=document)=>[...e.querySelectorAll(s)],q1=(s,e=document)=>e.querySelector(s),B=document.body,id=x=>document.getElementById(x),M=window.TG,EN=document.documentElement.lang==='en';
 const LS={g(k){try{return localStorage.getItem('tg.'+k)}catch(_){return null}},s(k,v){try{localStorage.setItem('tg.'+k,v)}catch(_){}}};
-const lec=B.dataset.lec,part=B.dataset.them,here=lec?'lec':part?'them':null,hs=()=>/^#(ch|part)-/.test(location.hash);
-/* страницата на семинар е изложение по семинари, страницата на част – по теми; другаде важи последният избор */
+const lec=B.dataset.lec,part=B.dataset.them,here=lec?'lec':part?'them':null;
+/* страницата на семинар е изложение по семинари, страницата на тема – по теми; другаде важи последният избор */
 let ex=here||(LS.g('expo')==='them'?'them':'lec');if(here)LS.s('expo',here);
-function apply(){B.classList.toggle('them',ex==='them');$$('[data-expo]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.expo===ex)));M.points();M.where()}
+function apply(){B.classList.toggle('them',ex==='them');$$('[data-expo]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.expo===ex)));M.points();M.where();M.near()}
 function set(v){ex=v;LS.s('expo',v);apply()}
-/* същото място в другото изложение: блокът под лентата (абзац или формула), иначе разделът, в който сме -> [страница, място] */
-function other(o=M.spot()){const T=window.TG_TMAP,home=['index'];if(!T)return home;const c=[],top=o.y!==undefined;
- if(!top){const x=id(o.i);if(x)for(let e=x;e;e=e.parentElement&&e.parentElement.closest('section[id^="sec-"]'))c.push([e.id,e===x?o:{d:4}])}
- let F;if(lec){const m=T[lec]||{};F=k=>m[k]&&['t'+m[k][0],m[k][1]]}
- else{const R={};for(const l in T)for(const k in T[l]){const v=T[l][k];if(String(v[0])===part&&!(v[1] in R))R[v[1]]=[l,k]}F=k=>R[k]}
- if(top){const f=$$('main section[id^="sec-"],main p[id]').map(x=>F(x.id)).find(Boolean);if(!f)return home;if(!lec)return[f[0]];
-  /* от началото на семинар: главата, с която започва материалът му; без място, ако с нея започва и частта */
-  const n=x=>+(/^(?:sec-|p)(\d+)/.exec(x)||[0,0])[1],a=n(f[1]),t=+f[0].slice(1);let z=a;for(const l in T)for(const k in T[l]){const v=T[l][k],q=n(v[1]);if(v[0]===t&&q&&q<z)z=q}return a>z?[f[0],{i:'sec-'+a,d:4}]:[f[0]]}
- for(const[k,p]of c){const f=F(k);if(f)return[f[0],{...p,i:f[1]}]}return home}
+/* същото място в другото изложение: блокът под лентата (абзац или формула), иначе разделът, в който сме -> [страница, място]; от началото, от съдържанието и от точките, които са само в едното изложение (указанията за четене, общата литература) – началото на другия списък */
+function other(o=M.spot()){const T=window.TG_TMAP,home=['index'],p=o.p,n=(/^t(\d+)$/.exec(p||'')||[])[1];if(!T||!p||p==='index')return home;const c=[],x=M.el(p,o.i);
+ let F;if(n){const R={};for(const l in T)for(const k in T[l]){const v=T[l][k];if(String(v[0])===n&&!(v[1] in R))R[v[1]]=[l,k]}F=k=>R[k]}else{const m=T[p]||{};F=k=>m[k]&&['t'+m[k][0],m[k][1]]}
+ /* раздел, който е само в едното изложение: първото място в него, което е и в другото */
+ const kid=e=>{for(const z of $$('[id]',e)){const f=F(M.ref(z).i);if(f)return f}};
+ for(let e=x;e;e=e.parentElement&&e.parentElement.closest('section[id]'))c.push([e,e===x?o:{d:4}]);
+ for(const[e,q]of c){const f=F(M.ref(e).i);if(f)return[f[0],{...q,p:f[0],i:f[1],r:1}];const g=e.matches('section')&&kid(e);if(g)return[g[0],{p:g[0],i:g[1],d:q.d??4,r:1}]}
+ const b=M.box(p),f=M.rows(M.MN()).filter(r=>r[0]===p).map(r=>F(r[1])).find(Boolean);return b&&f?[f[0],{p:f[0],i:f[1],d:4,h:1,r:1}]:home}
 /* отвореното меню за търсене се отваря и в другото изложение, със същата дума */
 function go(v){const[p,o]=other(),s=M.sps(1),a=o||s.sp?{...(o||{y:0}),...s}:null;LS.s('expo',v);const ok=a&&M.pass(p,a);location.href=p+'.html'+(o&&!ok?'#'+o.i:'')}
+const hd=()=>{const o=M.spot();return o.p&&o.p!=='index'?o:null};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-expo]');if(!t)return;M.shut();const v=t.dataset.expo;if(v===ex)return;
- if(here){go(v);return}
+ if(here||hd()){go(v);return}
  const a=id('tf')&&M.spot();set(v);M.again();if(id('q')){location.reload();return}if(a){M.put(a);return}   // понятия: остава същото понятие
  const m=$$('main').find(x=>x.offsetParent),d=m?m.getBoundingClientRect().top-M.line():0;if(d<0)scrollBy(0,d-6)});
-addEventListener('hashchange',()=>{if(hs()&&!here&&ex!=='them'){set('them');M.hold({i:location.hash.slice(1),d:4})}});
-if(!here&&hs()&&ex!=='them')set('them');else apply();
+apply();
 /* връщане от друга страница (кеш на браузъра): изложението е това на страницата */
 addEventListener('pageshow',()=>{if(here&&LS.g('expo')!==here){LS.s('expo',here)}else if(!here){const v=LS.g('expo')==='them'?'them':'lec';if(v!==ex){ex=v;apply();M.again()}}});
 
 /* ---- достъпност ---- */
-const lab=(x,t)=>x&&x.setAttribute('aria-label',t);lab(q1('nav.pn'),EN?'Previous and next':'Предишен и следващ');
+const lab=(x,t)=>x&&x.setAttribute('aria-label',t);
 /* бележка под линия: фокусът влиза в нея и се връща на номера */
 let fnr=null;document.addEventListener('click',e=>{const t=e.target.closest('.fn a,.fnp .x');if(!t)return;if(t.matches('.x')){if(fnr)fnr.focus({preventScroll:true});return}fnr=t;const x=q1('.fnp .x');if(x)x.focus({preventScroll:true})});
 document.addEventListener('keydown',e=>{const a=document.activeElement;if(e.key==='Escape'&&a&&a.closest('.fnp')&&fnr)fnr.focus({preventScroll:true})});
 /* чекмеджето със съдържанието е диалог: останалата страница не приема фокус, докато е отворено */
 {const d=id('toc'),b=q1('.mb[data-toc]');if(d&&b){d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');const rest=[...d.parentNode.children].filter(x=>x!==d&&!x.classList.contains('dim'));let was=false,link=false;d.addEventListener('click',e=>{link=!!e.target.closest('a');if(link){/* полето за търсене приема фокус веднага */rest.forEach(x=>{x.inert=false});setTimeout(()=>{if(!d.hidden)rest.forEach(x=>{x.inert=true})})}},true);
  new MutationObserver(()=>{const o=!d.hidden;if(o===was)return;was=o;rest.forEach(x=>{x.inert=o});if(o)link=false;else if(!link)b.focus({preventScroll:true})}).observe(d,{attributes:true,attributeFilter:['hidden']})}}
-/* първа спирка с Tab: направо към текста */
-{const m=q1('main.card');if(m&&!id('q')&&!id('tf')){const k=document.createElement('a');k.className='skip';k.href='#';k.textContent=EN?'Skip to the text':'Към текста';k.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const t=q1('section.s1',m)||m;t.tabIndex=-1;t.scrollIntoView();t.focus({preventScroll:true})});B.prepend(k)}}
-/* раздел на английски в българското издание (body data-en) */
-(B.dataset.en||'').split(' ').forEach(i=>{const x=i&&id(i);if(x)x.lang='en'});
+/* първа спирка с Tab: направо към текста (на страницата на семинар или тема – към неговата точка) */
+if(!id('q')&&!id('tf')&&$$('main.card').length){const k=document.createElement('a');k.className='skip';k.href='#';k.textContent=EN?'Skip to the text':'Към текста';k.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const m=$$('main.card').find(x=>x.offsetParent),b=here&&M.box(here==='lec'?lec:'t'+part),t=b&&q1('.s0',b)||m&&q1('.s0',m)||m;if(!t)return;t.tabIndex=-1;t.scrollIntoView();t.focus({preventScroll:true})});B.prepend(k)}
 /* адрес, записан с кодове (%C3%A0), се показва с буквите си */
-$$('main a[href^="http"]').forEach(a=>{if(!a.children.length&&/%[0-9a-f]{2}/i.test(a.textContent))try{a.textContent=decodeURI(a.textContent)}catch(_){}});
+const urls=r=>$$('a[href^="http"]',r).forEach(a=>{if(!a.children.length&&/%[0-9a-f]{2}/i.test(a.textContent))try{a.textContent=decodeURI(a.textContent)}catch(_){}});$$('main').forEach(urls);
 /* намалено движение: без плавно превъртане */
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)for(const o of[window,Element.prototype]){const f=o.scrollBy;o.scrollBy=function(a,...r){return f.call(this,a&&a.behavior?{...a,behavior:'auto'}:a,...r)}}
 /* печат: при “по точки” се печата целият текст */
 {let o=false;addEventListener('beforeprint',()=>{o=B.classList.contains('outline');B.classList.remove('outline')});addEventListener('afterprint',()=>{if(o)B.classList.add('outline')})}
 /* широка таблица: сянка в края, докато има още, и превъртане с клавиатура */
 function tabs(){$$('.tw').forEach(t=>{const w=t.scrollWidth>t.clientWidth+1;t.classList.toggle('ov',w);if(w){t.tabIndex=0;t.setAttribute('role','group');lab(t,EN?'Table; scrolls sideways':'Таблица; плъзга се настрани');t.onscroll=()=>t.classList.toggle('end',t.scrollLeft+t.clientWidth>t.scrollWidth-3);t.onscroll()}else['tabindex','role','aria-label'].forEach(k=>t.removeAttribute(k))})}
-tabs();addEventListener('resize',()=>{clearTimeout(tabs.t);tabs.t=setTimeout(tabs,250)});document.addEventListener('click',e=>{if(e.target.closest('[data-fs],[data-set],[data-all],.pm,main h2,main h3'))setTimeout(tabs,60)});
+tabs();addEventListener('resize',()=>{clearTimeout(tabs.t);tabs.t=setTimeout(tabs,250)});document.addEventListener('click',e=>{if(e.target.closest('[data-fs],[data-set],[data-all],main h2,main h3,main h4'))setTimeout(tabs,60)});
+/* текстът на друга страница е влязъл в списъка (site.js, need) */
+document.addEventListener('tg-load',e=>{urls(e.detail);tabs()});
 
 /* ---- формули (допълнение към site.js) ---- */
 if(M.IT){const IT=M.IT,S=IT.set.bind(IT);
